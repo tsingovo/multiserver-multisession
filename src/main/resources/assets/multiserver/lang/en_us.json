@@ -1,0 +1,23 @@
+{
+  "multiserver.title": "Server sessions",
+  "multiserver.animation": "Transition: %s",
+  "multiserver.animation.glitch": "Chunk glitch",
+  "multiserver.animation.fade": "Quick fade",
+  "key.category.multiserver.controls": "MultiServer",
+  "key.multiserver.sessions": "Open server sessions",
+  "multiserver.shortcuts": "Alt + Left / Right to switch servers",
+  "multiserver.connect": "Connect server",
+  "multiserver.disconnect": "Disconnect",
+  "multiserver.switch": "Switch",
+  "multiserver.current": "Current",
+  "multiserver.empty_slot": "Connection %s · Empty",
+  "multiserver.status.active": "Active session",
+  "multiserver.status.background": "Online in background",
+  "multiserver.status.connecting": "Connecting…",
+  "multiserver.limit": "Up to %s simultaneous sessions. Close a session first.",
+  "multiserver.disconnected": "Disconnected",
+  "multiserver.session_closed": "%s: %s",
+  "multiserver.connection_cancelled": "Connection did not complete",
+  "multiserver.background_error": "Background session failed. See the game log for details.",
+  "multiserver.background_transfer": "The background server requested a transfer. Reconnect to that server."
+}

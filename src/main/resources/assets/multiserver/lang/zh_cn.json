@@ -1,0 +1,23 @@
+{
+  "multiserver.title": "服务器会话",
+  "multiserver.animation": "切换效果：%s",
+  "multiserver.animation.glitch": "区块故障",
+  "multiserver.animation.fade": "快速淡入淡出",
+  "key.category.multiserver.controls": "MultiServer",
+  "key.multiserver.sessions": "打开服务器会话",
+  "multiserver.shortcuts": "Alt + ← / → 切换服务器",
+  "multiserver.connect": "连接服务器",
+  "multiserver.disconnect": "断开",
+  "multiserver.switch": "切换",
+  "multiserver.current": "当前",
+  "multiserver.empty_slot": "连接 %s · 空闲",
+  "multiserver.status.active": "当前会话",
+  "multiserver.status.background": "后台在线",
+  "multiserver.status.connecting": "连接中…",
+  "multiserver.limit": "最多同时保留 %s 个会话，请先关闭一个会话。",
+  "multiserver.disconnected": "已断开连接",
+  "multiserver.session_closed": "%s：%s",
+  "multiserver.connection_cancelled": "连接未完成",
+  "multiserver.background_error": "后台会话处理失败，详情已写入日志。",
+  "multiserver.background_transfer": "后台服务器要求转移连接，请重新连接该服务器。"
+}

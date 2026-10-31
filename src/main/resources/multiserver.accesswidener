@@ -1,0 +1,111 @@
+accessWidener v2 named
+
+# Resource-bank state for Minecraft 1.21.11, remapped by Loom at build time.
+
+# AtlasManager
+accessible field net/minecraft/client/texture/AtlasManager entriesByDefinitionId Ljava/util/Map;
+accessible field net/minecraft/client/texture/AtlasManager entriesByTextureId Ljava/util/Map;
+accessible field net/minecraft/client/texture/AtlasManager sprites Ljava/util/Map;
+
+# BakedModelManager
+accessible field net/minecraft/client/render/model/BakedModelManager bakedItemModels Ljava/util/Map;
+accessible field net/minecraft/client/render/model/BakedModelManager blockEntityModels Lnet/minecraft/client/render/block/entity/LoadedBlockEntityModels;
+accessible field net/minecraft/client/render/model/BakedModelManager entityModels Lnet/minecraft/client/render/entity/model/LoadedEntityModels;
+accessible field net/minecraft/client/render/model/BakedModelManager itemProperties Ljava/util/Map;
+accessible field net/minecraft/client/render/model/BakedModelManager missingModels Lnet/minecraft/client/render/model/ModelBaker$BlockItemModels;
+accessible field net/minecraft/client/render/model/BakedModelManager modelGroups Lit/unimi/dsi/fastutil/objects/Object2IntMap;
+
+# BlockEntityRenderManager
+accessible field net/minecraft/client/render/block/entity/BlockEntityRenderManager renderers Ljava/util/Map;
+
+# BlockModels
+accessible field net/minecraft/client/render/block/BlockModels models Ljava/util/Map;
+
+# BlockRenderManager
+accessible field net/minecraft/client/render/block/BlockRenderManager fluidRenderer Lnet/minecraft/client/render/block/FluidRenderer;
+
+# CloudRenderer
+accessible field net/minecraft/client/render/CloudRenderer cells Lnet/minecraft/client/render/CloudRenderer$CloudCells;
+
+# DryFoliageColors
+accessible field net/minecraft/world/biome/DryFoliageColors colorMap [I
+
+# EntityRenderManager
+accessible field net/minecraft/client/render/entity/EntityRenderManager equipmentModelLoader Lnet/minecraft/client/render/entity/equipment/EquipmentModelLoader;
+accessible field net/minecraft/client/render/entity/EntityRenderManager mannequinRenderers Ljava/util/Map;
+accessible field net/minecraft/client/render/entity/EntityRenderManager playerRenderers Ljava/util/Map;
+accessible field net/minecraft/client/render/entity/EntityRenderManager renderers Ljava/util/Map;
+
+# EquipmentModelLoader
+accessible field net/minecraft/client/render/entity/equipment/EquipmentModelLoader models Ljava/util/Map;
+
+# FoliageColors
+accessible field net/minecraft/world/biome/FoliageColors colorMap [I
+
+# FontManager
+accessible field net/minecraft/client/font/FontManager advanceValidatedFonts Lnet/minecraft/client/font/FontManager$Fonts;
+accessible field net/minecraft/client/font/FontManager anyFonts Lnet/minecraft/client/font/FontManager$Fonts;
+accessible field net/minecraft/client/font/FontManager fontStorages Ljava/util/Map;
+accessible field net/minecraft/client/font/FontManager fonts Ljava/util/List;
+accessible field net/minecraft/client/font/FontManager spriteGlyphs Ljava/util/Map;
+
+# GlBackend
+accessible field net/minecraft/client/gl/GlBackend pipelineCompileCache Ljava/util/Map;
+accessible field net/minecraft/client/gl/GlBackend shaderCompileCache Ljava/util/Map;
+
+# GrassColors
+accessible field net/minecraft/world/biome/GrassColors colorMap [I
+
+# I18n
+accessible field net/minecraft/client/resource/language/I18n language Lnet/minecraft/util/Language;
+
+# LanguageManager
+accessible field net/minecraft/client/resource/language/LanguageManager languageDefs Ljava/util/Map;
+accessible field net/minecraft/client/resource/language/LanguageManager reloadCallback Ljava/util/function/Consumer;
+
+# MinecraftClient
+accessible field net/minecraft/client/MinecraftClient fontManager Lnet/minecraft/client/font/FontManager;
+accessible field net/minecraft/client/MinecraftClient particleSpriteManager Lnet/minecraft/client/particle/ParticleSpriteManager;
+
+# ParticleSpriteManager$SimpleSpriteProvider
+accessible field net/minecraft/client/particle/ParticleSpriteManager$SimpleSpriteProvider sprites Ljava/util/List;
+
+# ParticleSpriteManager
+accessible field net/minecraft/client/particle/ParticleSpriteManager spriteAwareParticleFactories Ljava/util/Map;
+
+# ReloadableResourceManagerImpl
+accessible field net/minecraft/resource/ReloadableResourceManagerImpl activeManager Lnet/minecraft/resource/LifecycledResourceManager;
+
+# ServerResourcePackLoader
+accessible field net/minecraft/client/resource/server/ServerResourcePackLoader packProvider Lnet/minecraft/resource/ResourcePackProvider;
+
+# ShaderLoader
+accessible field net/minecraft/client/gl/ShaderLoader cache Lnet/minecraft/client/gl/ShaderLoader$Cache;
+
+# SoundManager
+accessible field net/minecraft/client/sound/SoundManager soundResources Ljava/util/Map;
+accessible field net/minecraft/client/sound/SoundManager soundSystem Lnet/minecraft/client/sound/SoundSystem;
+accessible field net/minecraft/client/sound/SoundManager sounds Ljava/util/Map;
+
+# SoundSystem
+accessible field net/minecraft/client/sound/SoundSystem soundLoader Lnet/minecraft/client/sound/SoundLoader;
+
+# SplashTextResourceSupplier
+accessible field net/minecraft/client/resource/SplashTextResourceSupplier splashTexts Ljava/util/List;
+
+# TextureManager
+accessible field net/minecraft/client/texture/TextureManager textures Ljava/util/Map;
+accessible field net/minecraft/client/texture/TextureManager tickListeners Ljava/util/Set;
+
+# WaypointStyleAssetManager
+accessible field net/minecraft/client/resource/waypoint/WaypointStyleAssetManager registry Ljava/util/Map;
+
+# WorldRenderer
+accessible field net/minecraft/client/render/WorldRenderer skyRendering Lnet/minecraft/client/render/SkyRendering;
+
+# Nested resource types used by direct access.
+accessible class net/minecraft/client/texture/AtlasManager$Entry
+accessible class net/minecraft/client/font/FontManager$Fonts
+accessible class net/minecraft/client/particle/ParticleSpriteManager$SimpleSpriteProvider
+accessible class net/minecraft/client/gl/ShaderLoader$Cache
+accessible method net/minecraft/client/gl/ShaderLoader$Cache <init> (Lnet/minecraft/client/gl/ShaderLoader;Lnet/minecraft/client/gl/ShaderLoader$Definitions;)V

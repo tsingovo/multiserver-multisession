@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "multiserver-test",
+  "version": "1.0.0",
+  "name": "MultiServer integration tests",
+  "environment": "client",
+  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.DualServerTest", "com.wiyuka.multiserver.test.SessionFeaturesTest", "com.wiyuka.multiserver.test.SessionLifecycleTest"] },
+  "mixins": ["multiserver-test.mixins.json"],
+  "depends": { "multiserver": "*", "fabric-client-gametest-api-v1": "*" }
+}

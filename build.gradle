@@ -1,0 +1,78 @@
+plugins {
+    id 'fabric-loom' version '1.14.10'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+repositories { mavenCentral() }
+
+loom { accessWidenerPath = file('src/main/resources/multiserver.accesswidener') }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    if (project.hasProperty('compatMods')) {
+        modRuntimeOnly fileTree(dir: project.property('compatMods'), include: ['*.jar'])
+        runtimeOnly fileTree(dir: '.local/compat-libraries', include: ['*.jar'], exclude: ['fabric-*.jar'])
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand version: project.version }
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+    withSourcesJar()
+}
+
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'multiserver-test'
+    enableGameTests = false
+    enableClientGameTests = true
+}
+
+loom.runs.clientGameTest {
+    vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+    vmArg "-Dmultiserver.test.serverJar=${file('.local/minecraft-server-1.21.11.jar').absolutePath}"
+    vmArg "-Dmultiserver.test.root=${file(project.findProperty('integrationRoot') ?: 'build/integration').absolutePath}"
+    if (project.hasProperty('perfOnly')) {
+        ['java.lang', 'java.util', 'java.util.concurrent', 'java.util.concurrent.atomic', 'java.util.concurrent.locks'].each {
+            vmArg "--add-opens=java.base/${it}=ALL-UNNAMED"
+        }
+    }
+    if (project.hasProperty('previewAnimation')) {
+        vmArg "-Dmultiserver.test.preview=${file('.local/alpha4-preview').absolutePath}"
+    }
+}
+
+tasks.named('processGametestResources') {
+    inputs.property 'featuresOnly', project.hasProperty('featuresOnly')
+    inputs.property 'lifecycleOnly', project.hasProperty('lifecycleOnly')
+    inputs.property 'perfOnly', project.hasProperty('perfOnly')
+    filesMatching('fabric.mod.json') {
+        filter { line ->
+            if (project.hasProperty('lifecycleOnly') && line.contains('"fabric-client-gametest"')) {
+                return '  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.SessionLifecycleTest"] },'
+            }
+            if (project.hasProperty('perfOnly') && line.contains('"fabric-client-gametest"')) {
+                return '  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.PerformanceCheckTest"] },'
+            }
+            return project.hasProperty('featuresOnly') ? line.replace('"com.wiyuka.multiserver.test.DualServerTest", ', '')
+                    .replace(', "com.wiyuka.multiserver.test.SessionLifecycleTest"', '') : line
+        }
+    }
+}
+
+jar {
+    from('LICENSE') { rename { "${it}_${project.base.archivesName.get()}" } }
+}

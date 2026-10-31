@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "multiserver",
+  "version": "${version}",
+  "name": "MultiServer",
+  "description": "Keep multiple server sessions connected and switch between them in one game window.",
+  "environment": "client",
+  "entrypoints": { "client": ["com.wiyuka.multiserver.MultiServerClient"] },
+  "mixins": ["multiserver.mixins.json"],
+  "accessWidener": "multiserver.accesswidener",
+  "license": "MIT",
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
