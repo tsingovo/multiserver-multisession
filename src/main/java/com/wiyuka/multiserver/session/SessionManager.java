@@ -1,6 +1,7 @@
 package com.wiyuka.multiserver.session;
 
 import com.wiyuka.multiserver.MultiServerClient;
+import com.wiyuka.multiserver.MultiServerConfig;
 import com.wiyuka.multiserver.mixin.CommonHandlerAccessor;
 import com.wiyuka.multiserver.resource.SessionPackCoordinator;
 import com.wiyuka.multiserver.ui.SessionScreen;
@@ -28,7 +29,7 @@ import net.minecraft.network.listener.PacketListener;
 import net.minecraft.text.Text;
 
 public final class SessionManager {
-    private final int maxSessions;
+    private int maxSessions;
 
     private final MinecraftClient client;
     private final List<ServerSession> sessions = new ArrayList<>();
@@ -61,6 +62,12 @@ public final class SessionManager {
 
     public int maxSessions() {
         return maxSessions;
+    }
+
+    public void setMaxSessions(int limit) {
+        if (!MultiServerConfig.valid(limit)) throw new IllegalArgumentException("Invalid session limit");
+        // The cap controls admission, not the lifetime of already-connected worlds.
+        maxSessions = limit;
     }
 
     public SwitchAnimation animation() {
@@ -182,6 +189,14 @@ public final class SessionManager {
         return true;
     }
 
+    public void loginFailed(ClientConnection connection, Text reason, boolean invalidSession) {
+        if (!client.isOnThread()) return;
+        ServerSession attempt = find(connection);
+        if (attempt == null || attempt.joined || attempt.closed) return;
+        attempt.invalidSession = invalidSession;
+        attempt.markClosed(reason);
+    }
+
     public void applyPacket(PacketListener listener, Runnable action) {
         if (!(listener instanceof ClientCommonNetworkHandler)) {
             action.run();
@@ -253,7 +268,7 @@ public final class SessionManager {
         if (selected == null) return;
 
         selected.state.capture(client);
-        if (!selected.joined && isExitScreen(client.currentScreen)) {
+        if (!selected.closed && !selected.joined && isExitScreen(client.currentScreen)) {
             selected.markClosed(Text.translatable("multiserver.connection_cancelled"));
         }
     }
@@ -396,13 +411,18 @@ public final class SessionManager {
     }
 
     private void handleSelectedClosed(ServerSession closing) {
+        // Keep the vanilla auth failure screen (and optional re-login buttons) while
+        // restoring the live world underneath. Never close or reconnect its socket.
+        Screen loginError = closing.invalidSession && client.currentScreen instanceof DisconnectedScreen
+                ? client.currentScreen : null;
         animation.cancel();
         visible.clearWorld();
         selected = null;
 
         if (!sessions.isEmpty()) {
             activate(sessions.contains(closing.returnSession) ? closing.returnSession : sessions.getFirst());
-            client.inGameHud.setOverlayMessage(notice, false);
+            if (loginError != null) client.setScreen(loginError);
+            else client.inGameHud.setOverlayMessage(notice, false);
         } else if (!(client.currentScreen instanceof DisconnectedScreen)) {
             client.setScreen(new DisconnectedScreen(exitScreen(closing), Text.translatable("disconnect.lost"), notice));
         }

@@ -18,6 +18,7 @@ public final class ServerSession {
     public ServerSession returnSession;
     public ClientConnection connection;
     public boolean joined;
+    boolean invalidSession;
     public boolean closed;
     public Text disconnectReason;
 

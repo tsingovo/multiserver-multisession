@@ -225,7 +225,7 @@ public final class SessionLifecycleTest implements FabricClientGameTest {
                 .findFirst().orElse(null);
     }
 
-    private static ServerSession connect(ClientGameTestContext context, String name, int port) {
+    static ServerSession connect(ClientGameTestContext context, String name, int port) {
         context.runOnClient(client -> {
             ServerInfo info = new ServerInfo(name, "127.0.0.1:" + port, ServerInfo.ServerType.OTHER);
             info.setResourcePackPolicy(ServerInfo.ResourcePackPolicy.ENABLED);
@@ -250,7 +250,7 @@ public final class SessionLifecycleTest implements FabricClientGameTest {
         context.waitTicks(5);
     }
 
-    private static void press(ClientGameTestContext context, net.minecraft.text.Text label) {
+    static void press(ClientGameTestContext context, net.minecraft.text.Text label) {
         context.runOnClient(client -> client.currentScreen.children().stream()
                 .filter(child -> child instanceof ButtonWidget button && button.getMessage().getString().equals(label.getString()))
                 .map(child -> (ButtonWidget) child).findFirst().orElseThrow()

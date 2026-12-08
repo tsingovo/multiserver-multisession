@@ -7,7 +7,13 @@ version = project.mod_version
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.terraformersmc.com/releases' } }
+        filter { includeModule 'com.terraformersmc', 'modmenu' }
+    }
+}
 
 loom { accessWidenerPath = file('src/main/resources/multiserver.accesswidener') }
 
@@ -16,6 +22,10 @@ dependencies {
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modCompileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+    if (project.hasProperty('withModMenu')) {
+        modLocalRuntime("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+    }
     if (project.hasProperty('compatMods')) {
         modRuntimeOnly fileTree(dir: project.property('compatMods'), include: ['*.jar'])
         runtimeOnly fileTree(dir: '.local/compat-libraries', include: ['*.jar'], exclude: ['fabric-*.jar'])
@@ -59,8 +69,12 @@ tasks.named('processGametestResources') {
     inputs.property 'featuresOnly', project.hasProperty('featuresOnly')
     inputs.property 'lifecycleOnly', project.hasProperty('lifecycleOnly')
     inputs.property 'perfOnly', project.hasProperty('perfOnly')
+    inputs.property 'settingsOnly', project.hasProperty('settingsOnly')
     filesMatching('fabric.mod.json') {
         filter { line ->
+            if (project.hasProperty('settingsOnly') && line.contains('"fabric-client-gametest"')) {
+                return '  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.SettingsRecoveryTest"] },'
+            }
             if (project.hasProperty('lifecycleOnly') && line.contains('"fabric-client-gametest"')) {
                 return '  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.SessionLifecycleTest"] },'
             }

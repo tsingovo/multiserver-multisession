@@ -36,6 +36,8 @@ public final class SessionScreen extends Screen {
     private int page = -1;
     private int pageSize;
     private int pageCount;
+    private int displayedLimit;
+    private int slotCount;
 
     public SessionScreen(SessionManager manager) {
         super(Text.translatable("multiserver.title"));
@@ -46,6 +48,8 @@ public final class SessionScreen extends Screen {
     protected void init() {
         this.displayed = manager.sessions();
         this.displayedSelection = manager.selected();
+        this.displayedLimit = manager.maxSessions();
+        this.slotCount = Math.max(displayedLimit, displayed.size());
 
         calculateLayout();
         if (pageCount > 1) initPageButtons();
@@ -58,7 +62,7 @@ public final class SessionScreen extends Screen {
         this.left = (width - cardWidth * COLUMNS - GAP) / 2;
         int rows = Math.max(1, (height - 52 - TOP + GAP) / (CARD_HEIGHT + GAP));
         pageSize = rows * COLUMNS;
-        pageCount = (manager.maxSessions() + pageSize - 1) / pageSize;
+        pageCount = (slotCount + pageSize - 1) / pageSize;
         if (page < 0) page = displayedSelection == null ? 0 : Math.max(0, displayed.indexOf(displayedSelection)) / pageSize;
         page = Math.min(page, pageCount - 1);
     }
@@ -76,7 +80,7 @@ public final class SessionScreen extends Screen {
     }
 
     private int pageEnd() {
-        return Math.min((page + 1) * pageSize, manager.maxSessions());
+        return Math.min((page + 1) * pageSize, slotCount);
     }
 
     private void initSlotWidgets() {
@@ -208,7 +212,7 @@ public final class SessionScreen extends Screen {
 
     @Override
     public void tick() {
-        if (!displayed.equals(manager.sessions()) || displayedSelection != manager.selected()) {
+        if (!displayed.equals(manager.sessions()) || displayedSelection != manager.selected() || displayedLimit != manager.maxSessions()) {
             clearAndInit();
         }
     }

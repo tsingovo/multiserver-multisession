@@ -5,7 +5,11 @@
   "name": "MultiServer",
   "description": "Keep multiple server sessions connected and switch between them in one game window.",
   "environment": "client",
-  "entrypoints": { "client": ["com.wiyuka.multiserver.MultiServerClient"] },
+  "entrypoints": {
+    "client": ["com.wiyuka.multiserver.MultiServerClient"],
+    "modmenu": ["com.wiyuka.multiserver.compat.ModMenuIntegration"]
+  },
+  "suggests": { "modmenu": "17.x" },
   "mixins": ["multiserver.mixins.json"],
   "accessWidener": "multiserver.accesswidener",
   "license": "MIT",
