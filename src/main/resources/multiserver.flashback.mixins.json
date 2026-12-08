@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.wiyuka.multiserver.mixin.flashback",
+  "plugin": "com.wiyuka.multiserver.recording.FlashbackMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "io.RecorderAccess", "io.AsyncSaverAccess", "io.BackgroundClockMixin",
+    "routing.GlobalRecorderMixin", "routing.ConnectionRouteMixin", "routing.ConfigurationRouteMixin",
+    "routing.LocalEffectsMixin", "routing.RenderPositionMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

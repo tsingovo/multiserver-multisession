@@ -10,7 +10,8 @@
     "modmenu": ["com.wiyuka.multiserver.compat.ModMenuIntegration"]
   },
   "suggests": { "modmenu": "17.x" },
-  "mixins": ["multiserver.mixins.json"],
+  "mixins": ["multiserver.mixins.json", "multiserver.flashback.mixins.json"],
+  "breaks": { "flashback": ["<0.39.10", ">0.39.10"], "multiserver_flashback_guard": "*" },
   "accessWidener": "multiserver.accesswidener",
   "license": "MIT",
   "depends": {

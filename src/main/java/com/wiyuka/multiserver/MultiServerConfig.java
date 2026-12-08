@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Properties;
+import java.util.Locale;
+import com.wiyuka.multiserver.recording.RecordingMode;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class MultiServerConfig {
@@ -48,6 +50,22 @@ public final class MultiServerConfig {
     }
 
     public static void saveMaxSessions(Path file, int limit) throws IOException {
+        save(file, limit, null);
+    }
+
+    public static RecordingMode loadRecordingMode(Path file) {
+        Properties config = new Properties();
+        if (Files.notExists(file)) return RecordingMode.ALL;
+        try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            config.load(reader);
+            return RecordingMode.valueOf(config.getProperty("recordingMode", "all").strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException | IOException ex) {
+            MultiServerClient.LOGGER.warn("Invalid recording configuration in {}; recording disabled until corrected", file);
+            return RecordingMode.OFF;
+        }
+    }
+
+    public static void save(Path file, int limit, RecordingMode mode) throws IOException {
         if (!valid(limit)) throw new IllegalArgumentException("Invalid session limit");
         Files.createDirectories(file.getParent());
         Properties config = new Properties();
@@ -59,6 +77,7 @@ public final class MultiServerConfig {
             }
         }
         config.setProperty("maxSessions", Integer.toString(limit));
+        if (mode != null) config.setProperty("recordingMode", mode.id());
         Path temporary = Files.createTempFile(file.getParent(), "multiserver-", ".tmp");
         try {
             try (var writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {

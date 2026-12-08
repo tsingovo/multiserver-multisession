@@ -4,6 +4,9 @@ import com.wiyuka.multiserver.MultiServerClient;
 import com.wiyuka.multiserver.MultiServerConfig;
 import com.wiyuka.multiserver.mixin.CommonHandlerAccessor;
 import com.wiyuka.multiserver.resource.SessionPackCoordinator;
+import com.wiyuka.multiserver.recording.FlashbackVersion;
+import com.wiyuka.multiserver.recording.RecordingMode;
+import com.wiyuka.multiserver.recording.SessionRecordings;
 import com.wiyuka.multiserver.ui.SessionScreen;
 import com.wiyuka.multiserver.ui.SwitchAnimation;
 import java.util.ArrayList;
@@ -26,10 +29,13 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.session.report.ReporterEnvironment;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.listener.PacketListener;
+import net.minecraft.network.packet.Packet;
 import net.minecraft.text.Text;
 
 public final class SessionManager {
     private int maxSessions;
+    private RecordingMode recordingMode = RecordingMode.ALL;
+    private SessionRecordings recordings = SessionRecordings.NONE;
 
     private final MinecraftClient client;
     private final List<ServerSession> sessions = new ArrayList<>();
@@ -63,6 +69,24 @@ public final class SessionManager {
     public int maxSessions() {
         return maxSessions;
     }
+
+    public void initializeRecordings(RecordingMode initial) {
+        recordingMode = initial;
+        if (FlashbackVersion.supported()) {
+            recordings = new com.wiyuka.multiserver.compat.flashback.FlashbackRecordings(client, this);
+        }
+    }
+
+    public RecordingMode recordingMode() { return recordingMode; }
+
+    public void setRecordingMode(RecordingMode mode) {
+        if (recordingMode == mode) return;
+        recordingMode = java.util.Objects.requireNonNull(mode);
+        recordings.modeChanged();
+    }
+
+    /** Main thread only: unlike selected(), reflects the temporarily applied background context. */
+    public ServerSession appliedSession() { return context == null ? selected : context; }
 
     public void setMaxSessions(int limit) {
         if (!MultiServerConfig.valid(limit)) throw new IllegalArgumentException("Invalid session limit");
@@ -177,6 +201,7 @@ public final class SessionManager {
         session.joined = true;
         session.returnSession = null;
         session.state.capture(client);
+        recordings.joined(session);
         MultiServerClient.LOGGER.info("Session joined: {} ({} connections)", session.server.name, sessions.size());
     }
 
@@ -198,6 +223,10 @@ public final class SessionManager {
     }
 
     public void applyPacket(PacketListener listener, Runnable action) {
+        applyPacket(null, listener, action);
+    }
+
+    public void applyPacket(Packet<?> packet, PacketListener listener, Runnable action) {
         if (!(listener instanceof ClientCommonNetworkHandler)) {
             action.run();
             return;
@@ -210,7 +239,11 @@ public final class SessionManager {
         if (session == null) {
             action.run();
         } else if (!session.closed) {
-            inSession(session, action);
+            if (packet == null || recordings == SessionRecordings.NONE) inSession(session, action);
+            else inSession(session, () -> {
+                recordings.packet(packet, listener);
+                action.run();
+            });
         }
     }
 
@@ -254,6 +287,7 @@ public final class SessionManager {
 
         removeClosedSessions();
         resourcePacks.tick();
+        recordings.tick();
     }
 
     private void tickAnimationAndInputs() {
@@ -339,12 +373,14 @@ public final class SessionManager {
 
         client.updateWindowTitle();
         target.state.capture(client);
+        recordings.joined(target);
         MultiServerClient.LOGGER.info("Visible session: {}", target.server.name);
     }
 
     private void suspendSelected() {
         if (selected == null || selected.closed) return;
 
+        recordings.leavingForeground(selected);
         visible.finishInteraction();
         visible.releaseInput();
         selected.state.capture(client);
@@ -367,6 +403,7 @@ public final class SessionManager {
     private void disconnect(ServerSession session, Text reason) {
         if (!sessions.contains(session)) return;
 
+        if (!session.closed) session.manualDisconnect = true;
         session.markClosed(reason);
         removeClosedSessions();
 
@@ -389,6 +426,7 @@ public final class SessionManager {
     }
 
     private void cleanupClosedSession(ServerSession session) {
+        recordings.closing(session, session.manualDisconnect);
         if (session.connection != null && session.connection.isOpen()) {
             session.connection.disconnect(Text.translatable("multiserver.disconnected"));
         }
@@ -447,6 +485,7 @@ public final class SessionManager {
     public void stop() {
         stopping = true;
         animation.cancel();
+        recordings.stop();
         resourcePacks.cache().close();
         disconnectAllSessions();
         worldSaves.awaitAll();

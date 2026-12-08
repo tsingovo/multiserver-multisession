@@ -32,6 +32,7 @@ public final class MultiServerClient implements ClientModInitializer {
     public void onInitializeClient() {
         int limit = MultiServerConfig.loadMaxSessions(MultiServerConfig.file());
         manager = new SessionManager(MinecraftClient.getInstance(), limit);
+        manager.initializeRecordings(MultiServerConfig.loadRecordingMode(MultiServerConfig.file()));
         registerKeyBindings();
         registerLifecycleEvents();
         registerRendering();

@@ -4,7 +4,7 @@ Minecraft **1.21.11 / Fabric** 客户端模组。在同一个游戏窗口中保�
 
 ## 安装与使用
 
-1. 将 `multiserver-0.1.0-alpha.9+local-slots.2.jar` 和 Fabric API 放入游戏实例的 `mods`，不要同时保留旧版 MultiServer
+1. 将 `multiserver-0.1.0-alpha.9+local-slots.3.jar` 和 Fabric API 放入游戏实例的 `mods`，不要同时保留旧版 MultiServer
 2. 正常进入第一个服务器或单人世界
 3. 在暂停菜单中点击`服务器会话`
 4. 空闲位左侧的`单人游戏`打开原版存档列表；右侧的`连接服务器`打开服务器列表。仅浏览或取消不会占用连接位
@@ -30,13 +30,31 @@ maxSessions=8
 
 MultiServer 不读取 PCL 的账号文件，不处理或保存登录令牌。不安装认证组件时不会自动刷新凭据；也不能给已经运行的游戏热安装这些模组。
 
+## 切服时的服务器资源包
+
+模组按已连接会话的**有效资源包组合及顺序**在内存中保留资源。先分别进入 A、B 两个服，等它们的包加载完毕；在资源包和相关设置没有变化时，再切回 A、B 应复用已经加载的纹理、模型和字体，不再完整重载。切换世界时重绘区块仍是正常行为。第一次遇到一个新组合、服务器更换资源包、修改字体过滤选项或按 F3+T 后，仍可能需要重载。关闭游戏不会保留这些内存快照。
+
+这个缓存来自[上游初版](https://github.com/wiyuka-owo/multiserver/tree/d010f43)。`.3` 修复了与 ImmediatelyFast 1.14.3 的一个冲突：有的服自带文字着色器，有的没有，切换时 ImmediatelyFast 会重新应用相同的字体选项；以前 MultiServer 会误以为用户改了选项，清掉其他服的缓存。现在区分真正的选项变更，并随包恢复字体图集的运行状态。两服对照中，上游初版预热后连续切回三次，每次完整重载一次；修复版的四服测试则在预热后复用了原 GPU 图集，没有完整重载。排查时可在当前实例的 `logs/latest.log` 搜索 `Restored cached resources`（命中）、`Resource bank miss` 或 `Invalidating`。
+
+## Flashback 录像（可选）
+
+支持 Minecraft 1.21.11 的 **Flashback 0.39.10**。不装 Flashback 也能切服，但不会生成录像。不要同时启用旧的 `multiserver_flashback_guard`。在 **模组菜单 → MultiServer → 配置** 里切换录像方式并点击**完成**，或在 `config/multiserver.properties` 设置 `recordingMode` 后重启：
+
+| 设置 | 切服时 | 断开时 |
+| --- | --- | --- |
+| `all` 各服独立录制（默认） | 所有连接各录各的；不在前台的服也继续录 | 主动断开该服才询问是否保存；掉线或正常退出游戏自动保存 |
+| `foreground` 仅录当前视角 | 自动保存离开服的这一段，开始录当前服；返回同一连接时自动开始下一段 | 自动保存当前段，不录后台 |
+| `off` 不录制 | 不启动录像 | 不弹框；改成此模式之前已录的内容会保存 |
+
+录像保存为当前实例 `flashback/replays/` 下的标准 Flashback ZIP，可从 Flashback 的回放列表打开；前台模式的 `part 1`、`part 2` 是两个可独立播放的文件，不会改写或拼接旧录像。后台记录的是该会话收到的世界和人物状态，不是另一个窗口的屏幕视频。同时录制多个服会增加 CPU、内存与磁盘用量。
+
 ## 构建
 
 ```powershell
 .\gradlew.bat build
 ```
 
-可安装的模组位于 `build/libs/multiserver-0.1.0-alpha.9+local-slots.2.jar`
+可安装的模组位于 `build/libs/multiserver-0.1.0-alpha.9+local-slots.3.jar`。Flashback 的构建元数据要求 Loom 1.17；开发使用 **Gradle 9.7.1**。若本机把 Wrapper 固定到旧版本的离线 ZIP，请改用 9.7.1 的 Gradle，或更新自己的本地镜像路径。可用 `-PflashbackJar=<本机 Flashback 0.39.10 原始 JAR>` 代替构建时从 Modrinth 解析依赖；成品不会内嵌 Flashback。
 
 开发客户端：
 
@@ -57,3 +75,5 @@ MultiServer 不读取 PCL 的账号文件，不处理或保存登录令牌。不
 ```
 
 测试只向回环地址连接，在测试客户端模拟凭据被拒绝，不需要真人登录。省略 `-PwithModMenu` 可验证不安装 Mod Menu 的情况。
+
+兼容性测试使用独立游戏目录，不需要启动 PCL。用 `-PfeaturesOnly -PcompatMods=<ImmediatelyFast 测试模组目录>` 跑四服资源包测试；用 `-PflashbackOnly -PcompatMods=<Flashback 测试模组目录>` 跑三种录制策略及原生回放。两个目录分别提供对应版本的真实模组及其运行依赖。两者都使用上面的 `runClientGameTest` 任务，必须分开运行。

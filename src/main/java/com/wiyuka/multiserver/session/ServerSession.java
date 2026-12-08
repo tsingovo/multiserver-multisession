@@ -19,6 +19,7 @@ public final class ServerSession {
     public ClientConnection connection;
     public boolean joined;
     boolean invalidSession;
+    boolean manualDisconnect;
     public boolean closed;
     public Text disconnectReason;
 
