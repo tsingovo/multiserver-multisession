@@ -3,6 +3,7 @@ package com.wiyuka.multiserver.compat.flashback;
 import com.moulberry.flashback.Flashback;
 import com.wiyuka.multiserver.MultiServerClient;
 import com.wiyuka.multiserver.compat.flashback.io.ReplayCapture;
+import com.wiyuka.multiserver.compat.flashback.io.OwnerModelParts;
 import com.wiyuka.multiserver.compat.flashback.routing.FlashbackRoutes;
 import com.wiyuka.multiserver.recording.RecordingMode;
 import com.wiyuka.multiserver.recording.SessionRecordings;
@@ -24,6 +25,9 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.toast.SystemToast;
 import net.minecraft.network.listener.PacketListener;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.BundleS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityTrackerUpdateS2CPacket;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.text.Text;
 
 /** Session state, routing registration, and decisions live on the client thread; ZIP work does not. */
@@ -33,6 +37,7 @@ public final class FlashbackRecordings implements SessionRecordings {
     private final MinecraftClient client;
     private final SessionManager sessions;
     private final Map<ServerSession, Active> active = new IdentityHashMap<>();
+    private final Map<ServerSession, OwnerModelParts> appearances = new IdentityHashMap<>();
     private final Map<ServerSession, Integer> parts = new IdentityHashMap<>();
     private final Set<ServerSession> failed = Collections.newSetFromMap(new IdentityHashMap<>());
     private final ArrayDeque<Finished> decisions = new ArrayDeque<>();
@@ -54,12 +59,13 @@ public final class FlashbackRecordings implements SessionRecordings {
     }
 
     @Override public void joined(ServerSession owner) {
+        if (owner.joined && !Flashback.isInReplay()) appearances.computeIfAbsent(owner, ignored -> new OwnerModelParts(client));
         if (active.containsKey(owner) || failed.contains(owner) || !wanted(owner)) return;
         sessions.inSession(owner, () -> {
             if (client.world == null || client.player == null || client.interactionManager == null
                     || client.player.networkHandler.getConnection() != owner.connection) return;
             try {
-                ReplayCapture capture = ReplayCapture.start(client, owner);
+                ReplayCapture capture = ReplayCapture.start(client, owner, appearances.get(owner));
                 int part = parts.merge(owner, 1, Integer::sum);
                 active.put(owner, new Active(capture, part, tick));
                 FlashbackRoutes.attach(owner.connection, capture.recorder());
@@ -72,7 +78,22 @@ public final class FlashbackRecordings implements SessionRecordings {
     }
 
     @Override public void packet(Packet<?> packet, PacketListener listener) {
+        if ((packet instanceof EntityTrackerUpdateS2CPacket || packet instanceof BundleS2CPacket)
+                && listener instanceof ClientPlayNetworkHandler play && client.player != null
+                && client.player.networkHandler == play) {
+            var appearance = appearances.get(sessions.appliedSession());
+            if (appearance != null) observeAppearance(appearance, packet);
+        }
         FlashbackRoutes.record(packet, listener);
+    }
+
+    private void observeAppearance(OwnerModelParts appearance, Packet<?> packet) {
+        if (packet instanceof EntityTrackerUpdateS2CPacket data) appearance.observe(client.player, data);
+        else if (packet instanceof BundleS2CPacket bundle) {
+            for (var entry : bundle.getPackets()) {
+                if (entry instanceof EntityTrackerUpdateS2CPacket data) appearance.observe(client.player, data);
+            }
+        }
     }
 
     @Override public void leavingForeground(ServerSession owner) {
@@ -83,6 +104,7 @@ public final class FlashbackRecordings implements SessionRecordings {
         finish(owner, manual && sessions.recordingMode() == RecordingMode.ALL);
         failed.remove(owner);
         parts.remove(owner);
+        appearances.remove(owner);
     }
 
     @Override public void modeChanged() {

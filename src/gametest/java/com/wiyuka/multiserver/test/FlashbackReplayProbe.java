@@ -25,9 +25,15 @@ final class FlashbackReplayProbe {
     final String name;
     int ticks;
     int snapshots;
+    private final ReplaySkinLayers.Packets layers;
 
     FlashbackReplayProbe(Path file, List<String> markers) throws IOException {
+        this(file, markers, null);
+    }
+
+    FlashbackReplayProbe(Path file, List<String> markers, ReplaySkinLayers.Packets layers) throws IOException {
         path = file;
+        this.layers = layers;
         try (var zip = new ZipFile(file.toFile())) {
             var metadata = zip.getEntry("metadata.json");
             require(metadata != null, "missing metadata.json");
@@ -77,8 +83,10 @@ final class FlashbackReplayProbe {
             String action = actions.get(index);
             int length = in.readInt();
             require(length >= 0 && length <= in.available() - remaining, "action crossed snapshot/chunk boundary");
-            if (action.equals("flashback:action/game_packet") && !markers.isEmpty() && length < 64 * 1024) {
-                String payload = new String(in.readNBytes(length), StandardCharsets.ISO_8859_1);
+            if (action.equals("flashback:action/game_packet") && (!markers.isEmpty() || layers != null) && length < 64 * 1024) {
+                byte[] packet = in.readNBytes(length);
+                if (layers != null) layers.accept(packet, snapshots, snapshot);
+                String payload = new String(packet, StandardCharsets.ISO_8859_1);
                 for (String marker : markers) if (payload.contains(marker)) {
                     packetMarkers.add(marker);
                     if (!snapshot) liveMarkers.add(marker);

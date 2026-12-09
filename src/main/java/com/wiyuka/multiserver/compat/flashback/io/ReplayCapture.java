@@ -21,20 +21,20 @@ public final class ReplayCapture {
     private final Path spool;
     private boolean finished;
 
-    private ReplayCapture(MinecraftClient client, ServerSession owner) {
+    private ReplayCapture(MinecraftClient client, ServerSession owner, OwnerModelParts appearance) {
         this.client = client;
         this.owner = owner;
-        recorder = new Recorder(client.player.getRegistryManager());
+        recorder = new SessionRecorder(client, owner.connection, appearance);
         spool = ((AsyncSaverAccess) ((RecorderAccess) recorder).multiserver$saver()).multiserver$folder();
     }
 
     /** Call on the client thread with the owner's complete PLAY state installed. */
-    public static ReplayCapture start(MinecraftClient client, ServerSession owner) {
+    public static ReplayCapture start(MinecraftClient client, ServerSession owner, OwnerModelParts appearance) {
         if (!client.isOnThread() || !hasPlayState(client, owner)) throw new IllegalStateException("Missing owning PLAY state");
         if (Flashback.isInReplay() || Flashback.isExporting()) throw new IllegalStateException("Cannot record a replay/export");
         var incompatible = Flashback.getRecordingIncompatibleMods();
         if (incompatible != null && !incompatible.isEmpty()) throw new IllegalStateException("Incompatible recording mods: " + incompatible);
-        ReplayCapture capture = new ReplayCapture(client, owner);
+        ReplayCapture capture = new ReplayCapture(client, owner, appearance);
         try {
             // This clears needsInitialSnapshot and writes this world's registries, chunks, entities and player.
             // No packets are routed to the writer until the bootstrap completes.

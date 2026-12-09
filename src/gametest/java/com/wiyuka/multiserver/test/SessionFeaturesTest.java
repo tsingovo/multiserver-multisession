@@ -54,8 +54,10 @@ public final class SessionFeaturesTest implements FabricClientGameTest {
              LocalTestServer d = new LocalTestServer(root, "server-d")) {
             context.waitFor(client -> a.ready() && b.ready() && c.ready() && d.ready(), 16_000);
             Optional<Boolean> baseAtlasMode = context.computeOnClient(client -> immediatelyFastAtlasMode());
+            var firstPresentation = PackPresentationProbe.count(context);
             ServerSession first = connect(context, "Test A", a.port);
             waitPack(context, "A");
+            PackPresentationProbe.expectSplashes(context, firstPresentation, 1, "Initial server join applies and acknowledges its required pack with the vanilla loading screen");
             ServerSession second = connect(context, "Test B", b.port);
             waitPack(context, "B");
             check(first.isOpen(), "Required packs with the same UUID remain isolated across servers");
@@ -206,7 +208,7 @@ public final class SessionFeaturesTest implements FabricClientGameTest {
                 });
                 manager.activate(fourth);
             });
-            context.runOnClient(client -> client.reloadResources());
+            PackPresentationProbe.manual(context);
             context.waitFor(client -> client.getOverlay() == null && MultiServerClient.manager().resourcePacks().cache().size() == 0, 8000);
             check(fontCloseAttempted.get(), "Invalidation attempts to close the failing font provider");
             context.runOnClient(client -> check(((GpuTexture) atlases.get("A")).isClosed(), "Invalidation releases the old cached GPU atlas"));
@@ -270,6 +272,7 @@ public final class SessionFeaturesTest implements FabricClientGameTest {
 
     private static void testBrokenTexture(ClientGameTestContext context, ServerSession session,
                                           List<ServerSession> sessions, TestResourcePacks.Pack pack) {
+        var presentations = PackPresentationProbe.count(context);
         Identifier texture = Identifier.of("multiserver", "textures/reload_failure.png");
         GpuTexture previousAtlas = context.computeOnClient(client ->
                 client.getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE).getGlTexture());
@@ -284,6 +287,7 @@ public final class SessionFeaturesTest implements FabricClientGameTest {
                 && session.resourcePacks.pending() == null
                 && !MultiServerClient.manager().resourcePacks().cache().isPreparing()
                 && client.getOverlay() == null, 4000);
+        PackPresentationProbe.expectSplashes(context, presentations, 2, "Corrupt server pack and its forced fallback both use the vanilla loading screen");
         context.runOnClient(client -> {
             check(session.resourcePacks.packs().isEmpty() && marker(client).isEmpty(),
                     "A corrupt texture fails the resource reload and restores the previous pack stack");
@@ -435,7 +439,7 @@ public final class SessionFeaturesTest implements FabricClientGameTest {
         context.waitFor(client -> MultiServerClient.manager().selected() == target, 3000);
     }
 
-    private static String marker(MinecraftClient client) {
+    static String marker(MinecraftClient client) {
         var resource = client.getResourceManager().getResource(Identifier.of("multiserver", "test/marker.txt"));
         if (resource.isEmpty()) return "";
         try (var input = resource.get().getInputStream()) { return new String(input.readAllBytes(), StandardCharsets.UTF_8); }

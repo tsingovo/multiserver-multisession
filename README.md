@@ -4,7 +4,7 @@ Minecraft **1.21.11 / Fabric** 客户端模组。在同一个游戏窗口中保�
 
 ## 安装与使用
 
-1. 将 `multiserver-0.1.0-alpha.9+local-slots.3.jar` 和 Fabric API 放入游戏实例的 `mods`，不要同时保留旧版 MultiServer
+1. 将 `multiserver-0.1.0-alpha.9+local-slots.5.jar` 和 Fabric API 放入游戏实例的 `mods`，不要同时保留旧版 MultiServer
 2. 正常进入第一个服务器或单人世界
 3. 在暂停菜单中点击`服务器会话`
 4. 空闲位左侧的`单人游戏`打开原版存档列表；右侧的`连接服务器`打开服务器列表。仅浏览或取消不会占用连接位
@@ -36,6 +36,8 @@ MultiServer 不读取 PCL 的账号文件，不处理或保存登录令牌。不
 
 这个缓存来自[上游初版](https://github.com/wiyuka-owo/multiserver/tree/d010f43)。`.3` 修复了与 ImmediatelyFast 1.14.3 的一个冲突：有的服自带文字着色器，有的没有，切换时 ImmediatelyFast 会重新应用相同的字体选项；以前 MultiServer 会误以为用户改了选项，清掉其他服的缓存。现在区分真正的选项变更，并随包恢复字体图集的运行状态。两服对照中，上游初版预热后连续切回三次，每次完整重载一次；修复版的四服测试则在预热后复用了原 GPU 图集，没有完整重载。排查时可在当前实例的 `logs/latest.log` 搜索 `Restored cached resources`（命中）、`Resource bank miss` 或 `Invalidating`。
 
+首次进服或打开 Flashback 回放时，如果需要重载服务器资源包，仍由 Minecraft 显示原版 Mojang 加载界面。MultiServer 不替换或跳过这个动画；切回已经预热的服务器且缓存命中时，不触发完整资源重载，自然也没有这段动画。
+
 ## Flashback 录像（可选）
 
 支持 Minecraft 1.21.11 的 **Flashback 0.39.10**。不装 Flashback 也能切服，但不会生成录像。不要同时启用旧的 `multiserver_flashback_guard`。在 **模组菜单 → MultiServer → 配置** 里切换录像方式并点击**完成**，或在 `config/multiserver.properties` 设置 `recordingMode` 后重启：
@@ -48,13 +50,15 @@ MultiServer 不读取 PCL 的账号文件，不处理或保存登录令牌。不
 
 录像保存为当前实例 `flashback/replays/` 下的标准 Flashback ZIP，可从 Flashback 的回放列表打开；前台模式的 `part 1`、`part 2` 是两个可独立播放的文件，不会改写或拼接旧录像。后台记录的是该会话收到的世界和人物状态，不是另一个窗口的屏幕视频。同时录制多个服会增加 CPU、内存与磁盘用量。
 
+**回放里自己的帽子或袖子不见了？** `.4` 会在新录像的关键帧和状态变化时写入录制者的七个皮肤部件开关，包括全部关闭的情况。旧录像如果没有录下这些开关，就无法推断当时哪些部件打开；可以在 Flashback 编辑器中选中该玩家，打开 **Model Parts → Override**，勾选 **Hat** 或其他想显示的部件。这只调整该玩家在回放里的显示，不用重录，也不用改原始 ZIP。
+
 ## 构建
 
 ```powershell
 .\gradlew.bat build
 ```
 
-可安装的模组位于 `build/libs/multiserver-0.1.0-alpha.9+local-slots.3.jar`。Flashback 的构建元数据要求 Loom 1.17；开发使用 **Gradle 9.7.1**。若本机把 Wrapper 固定到旧版本的离线 ZIP，请改用 9.7.1 的 Gradle，或更新自己的本地镜像路径。可用 `-PflashbackJar=<本机 Flashback 0.39.10 原始 JAR>` 代替构建时从 Modrinth 解析依赖；成品不会内嵌 Flashback。
+可安装的模组位于 `build/libs/multiserver-0.1.0-alpha.9+local-slots.5.jar`。Flashback 的构建元数据要求 Loom 1.17；开发使用 **Gradle 9.7.1**。若本机把 Wrapper 固定到旧版本的离线 ZIP，请改用 9.7.1 的 Gradle，或更新自己的本地镜像路径。可用 `-PflashbackJar=<本机 Flashback 0.39.10 原始 JAR>` 代替构建时从 Modrinth 解析依赖；成品不会内嵌 Flashback。
 
 开发客户端：
 

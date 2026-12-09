@@ -20,6 +20,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.registry.RegistryKey;
@@ -58,12 +59,21 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
             Path toPlay = all(ctx, manager, alpha, bravo);
             foreground(ctx, manager, alpha, bravo);
             off(ctx, manager, alpha, bravo);
-            playback(ctx, manager, toPlay);
+            // Optional archive from the isolated alpha .3 fixture. Work on a copy, never a user replay/editor state.
+            String legacy = System.getenv("MULTISERVER_TEST_LEGACY_REPLAY");
+            if (legacy != null && !legacy.isBlank()) {
+                Path source = Path.of(legacy);
+                Path copy = Files.copy(source, root.resolve("legacy-copy.zip"));
+                playback(ctx, manager, copy, true);
+                check(Files.mismatch(source, copy) == -1L, "Legacy .3 ZIP is unchanged after editing visibility in memory");
+            }
+            playback(ctx, manager, toPlay, false);
             // Loom resets the game run directory on its next test. Retain only this fixture's proven artifacts.
             Path evidence = Files.createDirectory(root.resolve("verified-replays"));
             for (Path p : verified) Files.copy(p, evidence.resolve(p.getFileName()));
             Files.writeString(root.resolve("PASS.txt"), "PASS: three recording policies, only manual ALL saves prompt, "
-                    + "hidden owner isolation, kick autosave, foreground continuation, source packet markers and real playback.\n"
+                    + "hidden owner isolation, kick autosave, foreground continuation, source packet markers, "
+                    + "explicit skin-layer keyframes, per-owner changes and real player render state in playback.\n"
                     + String.join("\n", verified.stream().map(p -> evidence.resolve(p.getFileName()).toString()).sorted().toList()) + "\n");
             MultiServerClient.LOGGER.info("FLASHBACK SESSIONS PASSED: {}", root);
         } catch (Exception ex) {
@@ -73,6 +83,7 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
 
     private Path all(ClientGameTestContext ctx, SessionManager manager, LocalTestServer a, LocalTestServer b) throws IOException {
         var initialSpools = spools();
+        ctx.runOnClient(mc -> ReplaySkinLayers.options(mc, 0)); // a deliberate, valid all-layers-OFF initial keyframe
         var first = SessionLifecycleTest.connect(ctx, "alpha", a.port);
         marker(a, ALL_A_LIVE);
         ctx.waitTicks(12);
@@ -85,6 +96,36 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
         b.command("setblock 2 -58 2 minecraft:emerald_block");
         fixtureGear(a, "alpha");
         fixtureGear(b, "bravo");
+        // Both dedicated servers received the same all-off handshake. Change the option on each
+        // selected connection the vanilla way, leaving the other session connected and untouched.
+        ctx.runOnClient(mc -> {
+            MultiServerClient.LOGGER.info("Live model-layer baseline: A={}, B={}, client options={}",
+                    ReplaySkinLayers.tracked(first.state.player), ReplaySkinLayers.tracked(second.state.player),
+                    mc.options.getSyncedOptions().playerModelParts());
+            ReplaySkinLayers.options(mc, ReplaySkinLayers.BRAVO);
+        });
+        ctx.waitFor(mc -> ReplaySkinLayers.tracked(second.state.player) == ReplaySkinLayers.BRAVO, 600);
+        ctx.runOnClient(mc -> {
+            manager.activate(first);
+            ReplaySkinLayers.options(mc, ReplaySkinLayers.ALPHA);
+            ReplaySkinLayers.addPeer(mc, first);
+        });
+        ctx.waitFor(mc -> ReplaySkinLayers.tracked(first.state.player) == ReplaySkinLayers.ALPHA
+                && first.state.world.getEntityById(ReplaySkinLayers.PEER_ID) instanceof AbstractClientPlayerEntity peer
+                && ReplaySkinLayers.rendered(mc, peer) == ReplaySkinLayers.PEER, 600);
+        var aLayers = ctx.computeOnClient(mc -> new ReplaySkinLayers.Packets(first.state.player.networkHandler.getRegistryManager()));
+        var bLayers = ctx.computeOnClient(mc -> new ReplaySkinLayers.Packets(second.state.player.networkHandler.getRegistryManager()));
+        ctx.runOnClient(mc -> {
+            check(ReplaySkinLayers.rendered(mc, mc.player) == ReplaySkinLayers.ALPHA, "Owner's live vanilla model has hat plus only the requested layers");
+            manager.activate(second);
+            check(ReplaySkinLayers.tracked(mc.player) == ReplaySkinLayers.BRAVO, "Other live connection keeps its own layer mask");
+            // Explicit zero from a server is authoritative; a valid all-off value is not missing metadata.
+            ReplaySkinLayers.serverMask(mc, first, first.state.player.getId(), 0);
+        });
+        ctx.waitFor(mc -> ReplaySkinLayers.tracked(first.state.player) == 0, 300);
+        ctx.waitTicks(3);
+        ctx.runOnClient(mc -> ReplaySkinLayers.serverMask(mc, first, first.state.player.getId(), ReplaySkinLayers.ALPHA));
+        ctx.waitFor(mc -> ReplaySkinLayers.tracked(first.state.player) == ReplaySkinLayers.ALPHA, 300);
         marker(a, ALL_A_BACK); marker(b, ALL_B);
         ctx.waitFor(mc -> first.state.world.getBlockState(POS).isOf(Blocks.DIAMOND_BLOCK)
                 && second.state.world.getBlockState(POS).isOf(Blocks.EMERALD_BLOCK)
@@ -100,12 +141,20 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> check(manager.selected() == second && second.isOpen() && !manager.sessions().contains(first),
                 "Manual hidden disconnect only removed its owner"));
         SessionLifecycleTest.press(ctx, Text.translatable("multiserver.replay.save"));
-        var one = nextArchive(ctx);
+        var one = nextArchive(ctx, aLayers);
         requireMarkers(one, Set.of(ALL_A_LIVE, ALL_A_BACK));
+        int explicitOff = aLayers.live.lastIndexOf(0);
+        check(aLayers.keyframes.getOrDefault(1, List.of()).contains(0) && aLayers.live.indexOf(ReplaySkinLayers.ALPHA) >= 0
+                && aLayers.live.indexOf(ReplaySkinLayers.ALPHA) < explicitOff && explicitOff < aLayers.live.lastIndexOf(ReplaySkinLayers.ALPHA)
+                && aLayers.peer.contains(ReplaySkinLayers.PEER) && !aLayers.live.contains(ReplaySkinLayers.BRAVO),
+                "A keyframe explicitly contains byte 0, live owner and peer carry their own masks: " + aLayers.keyframes + "/" + aLayers.live + "/" + aLayers.peer);
         check(b.command("list").contains("1 of a max"), "Foreground login remains alive while saving hidden world");
         b.command("kick @a QA_PASSIVE_KICK");
         ctx.waitFor(mc -> manager.sessions().isEmpty(), 1200);
-        var two = nextArchive(ctx);
+        var two = nextArchive(ctx, bLayers);
+        check(bLayers.keyframes.getOrDefault(1, List.of()).contains(0) && bLayers.live.contains(ReplaySkinLayers.BRAVO)
+                && !bLayers.live.contains(ReplaySkinLayers.ALPHA) && bLayers.peer.isEmpty(),
+                "B keyframe contains byte 0, then B mask only: " + bLayers.keyframes + "/" + bLayers.live);
         ctx.runOnClient(mc -> check(!(mc.currentScreen instanceof ReplaySaveScreen), "Passive kick autosaves without asking"));
         requireMarkers(two, Set.of(ALL_B));
         ctx.setScreen(TitleScreen::new);
@@ -124,11 +173,14 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
     private void foreground(ClientGameTestContext ctx, SessionManager manager, LocalTestServer a, LocalTestServer b) throws IOException {
         ctx.runOnClient(mc -> manager.setRecordingMode(RecordingMode.FOREGROUND));
         var first = SessionLifecycleTest.connect(ctx, "alpha", a.port);
+        var initialLayers = ctx.computeOnClient(mc -> new ReplaySkinLayers.Packets(first.state.player.networkHandler.getRegistryManager()));
         marker(a, F_A1);
         ctx.waitTicks(20);
         var second = SessionLifecycleTest.connect(ctx, "bravo", b.port);
-        var initial = nextArchive(ctx);
+        var initial = nextArchive(ctx, initialLayers);
         requireMarkers(initial, Set.of(F_A1));
+        check(initialLayers.keyframes.getOrDefault(1, List.of()).contains(ReplaySkinLayers.ALPHA),
+                "The foreground segment's first keyframe stores the mixed owner mask: " + initialLayers.keyframes);
         check(initial.name.contains("alpha - part 1"), "Initial foreground part identifies its session in Flashback");
         long aLogins = a.loginCount();
         marker(a, F_HIDDEN_A); marker(b, F_B);
@@ -145,8 +197,11 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
                 "Hidden FOREGROUND slot does not ask to save"));
         check(files().equals(seen), "Nothing recorded for the hidden slot");
         ctx.runOnClient(mc -> manager.disconnect(first));
-        var resumed = nextArchive(ctx);
+        var resumedLayers = new ReplaySkinLayers.Packets(initialLayers.registries);
+        var resumed = nextArchive(ctx, resumedLayers);
         requireMarkers(resumed, Set.of(F_A2));
+        check(resumedLayers.keyframes.getOrDefault(1, List.of()).contains(ReplaySkinLayers.ALPHA),
+                "The resumed segment has a self-contained mixed-mask keyframe");
         check(resumed.name.contains("alpha - part 2"), "Returning to the same live slot automatically labels part 2");
         ctx.runOnClient(mc -> check(!(mc.currentScreen instanceof ReplaySaveScreen), "Foreground segment saved automatically"));
         ctx.setScreen(TitleScreen::new);
@@ -173,11 +228,12 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
         ctx.setScreen(TitleScreen::new);
     }
 
-    private void playback(ClientGameTestContext ctx, SessionManager manager, Path archive) throws IOException {
+    private void playback(ClientGameTestContext ctx, SessionManager manager, Path archive, boolean legacy) throws IOException {
         // Restore ALL so recursively recording the integrated replay would not be masked by OFF.
         var previousSpools = spools();
         ctx.runOnClient(mc -> {
             manager.setRecordingMode(RecordingMode.ALL);
+            ReplaySkinLayers.options(mc, 127); // deliberately different from recorded owner and peer
             // Fabric defers startIntegratedServer when inside a runOnClient task; that drops
             // Flashback's ThreadLocal factory and would quietly start an ordinary world instead.
             var once = new AtomicReference<>(archive);
@@ -187,32 +243,50 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
             });
         });
         ctx.waitFor(mc -> mc.getServer() != null && mc.world != null && mc.player != null, 1200);
-        ctx.runOnClient(mc -> {
+        int sought = ctx.computeOnClient(mc -> {
             try {
                 var server = mc.getServer();
                 check(server.getClass().getName().equals("com.moulberry.flashback.playback.ReplayServer"),
                         "Expected native ReplayServer; actual playback server: " + server.getClass().getName());
                 int total = (int) server.getClass().getMethod("getTotalReplayTicks").invoke(server);
-                server.getClass().getMethod("goToReplayTick", int.class).invoke(server, Math.max(0, total - 1));
+                int target = Math.max(0, total - 1);
+                server.getClass().getMethod("goToReplayTick", int.class).invoke(server, target);
+                return target;
             } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
         });
+        int expectedOwner = legacy ? 0 : ReplaySkinLayers.ALPHA;
         try {
             ctx.waitFor(mc -> {
                 if (mc.world == null || mc.getServer() == null || !mc.world.getBlockState(POS).isOf(Blocks.DIAMOND_BLOCK)
-                        || !hasGear(mc.world, "alpha")) return false;
+                        || !hasGear(mc.world, "alpha") || replayInt(mc, "getReplayTick") < sought) return false;
                 var pov = mc.world.getEntityById(replayInt(mc, "getLocalPlayerId"));
-                return pov != null && pov.getX() > 1 && pov.getX() < 4
+                var other = mc.world.getEntityById(ReplaySkinLayers.PEER_ID);
+                return pov instanceof AbstractClientPlayerEntity player && ReplaySkinLayers.tracked(player) == expectedOwner
+                        && ReplaySkinLayers.rendered(mc, player) == expectedOwner
+                        && (legacy || other instanceof AbstractClientPlayerEntity peer && ReplaySkinLayers.tracked(peer) == ReplaySkinLayers.PEER
+                                    && ReplaySkinLayers.rendered(mc, peer) == ReplaySkinLayers.PEER)
+                        && pov.getX() > 1 && pov.getX() < 4
                         && Math.abs(MathHelper.wrapDegrees(pov.getYaw() - 37f)) < 7;
-            }, 600);
+            }, 280);
         } catch (AssertionError timeout) {
             String state = ctx.computeOnClient(mc -> {
                 if (mc.getServer() == null || mc.world == null) return "replay world gone";
                 var pov = mc.world.getEntityById(replayInt(mc, "getLocalPlayerId"));
-                return "tick " + replayInt(mc, "getReplayTick") + '/' + replayInt(mc, "getTotalReplayTicks")
+                var other = mc.world.getEntityById(ReplaySkinLayers.PEER_ID);
+                return "tick " + replayInt(mc, "getReplayTick") + '/' + replayInt(mc, "getTotalReplayTicks") + ", sought=" + sought
                         + ", block=" + mc.world.getBlockState(POS) + ", alpha gear=" + hasGear(mc.world, "alpha")
-                        + ", original player=" + (pov == null ? "absent" : "x=" + pov.getX() + ", yaw=" + pov.getYaw());
+                        + ", original player=" + (pov == null ? "absent" : "x=" + pov.getX() + ", yaw=" + pov.getYaw())
+                        + ", client masks [tracker/renderer] owner=" + ReplaySkinLayers.describe(mc, pov) + ", peer=" + ReplaySkinLayers.describe(mc, other);
             });
-            throw new AssertionError("Native replay did not recover the hidden owner's state: " + state, timeout);
+            var evidence = ctx.computeOnClient(mc -> {
+                var server = mc.getServer();
+                if (server == null) return java.util.concurrent.CompletableFuture.completedFuture("gone");
+                int id = replayInt(mc, "getLocalPlayerId");
+                return server.submit(() -> "owner " + id + "=" + ReplaySkinLayers.describe(null, server.getOverworld().getEntityById(id))
+                        + ", peer " + ReplaySkinLayers.PEER_ID + "=" + ReplaySkinLayers.describe(null, server.getOverworld().getEntityById(ReplaySkinLayers.PEER_ID)));
+            });
+            ctx.waitFor(mc -> evidence.isDone(), 100);
+            throw new AssertionError("Native replay did not recover the hidden owner's state: " + state + "; server masks: " + evidence.join(), timeout);
         }
         ctx.runOnClient(mc -> {
             check(mc.getServer() != null, "Native replay recovered the hidden owner's block, exclusive enchantment, position and yaw");
@@ -221,6 +295,18 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
                         "No registry-load warning in real playback");
             } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
         });
+        ctx.runOnClient(mc -> {
+            var pov = (AbstractClientPlayerEntity) mc.world.getEntityById(replayInt(mc, "getLocalPlayerId"));
+            AbstractClientPlayerEntity peer = legacy ? null : (AbstractClientPlayerEntity) mc.world.getEntityById(ReplaySkinLayers.PEER_ID);
+            check(ReplaySkinLayers.tracked(pov) == expectedOwner && ReplaySkinLayers.rendered(mc, pov) == expectedOwner,
+                    (legacy ? "Legacy file without owner bits stays unaltered" : "Recorded hat and seven-bit mixed mask reach the native player renderer")
+                    + ": tracked=" + ReplaySkinLayers.tracked(pov) + ", rendered=" + ReplaySkinLayers.rendered(mc, pov));
+            if (!legacy) check(peer != null && peer.getUuid().equals(ReplaySkinLayers.PEER_UUID)
+                    && ReplaySkinLayers.tracked(peer) == ReplaySkinLayers.PEER && ReplaySkinLayers.rendered(mc, peer) == ReplaySkinLayers.PEER,
+                    "Other replay player keeps their own skin-layer choices");
+            ReplaySkinLayers.nativeOverride(mc, pov, peer);
+        });
+        if (!legacy) PackPresentationProbe.replay(ctx);
         check(files().equals(seen), "Opening the replay made no new archive");
         check(previousSpools.containsAll(spools()), "No recursive native recording spool was opened by playback");
         // Release the replay viewer normally and let the integrated server leave Fabric's tick phaser.
@@ -301,6 +387,10 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
     }
 
     private FlashbackReplayProbe nextArchive(ClientGameTestContext ctx) throws IOException {
+        return nextArchive(ctx, null);
+    }
+
+    private FlashbackReplayProbe nextArchive(ClientGameTestContext ctx, ReplaySkinLayers.Packets layers) throws IOException {
         for (int i = 0; i < 2400; i++) {
             var added = new HashSet<>(files());
             added.removeAll(seen);
@@ -312,7 +402,7 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
                 try (var zip = new ZipFile(p.toFile())) { finished = zip.getEntry("metadata.json") != null; }
                 catch (IOException pending) { finished = false; }
                 if (finished) {
-                    var probe = new FlashbackReplayProbe(p, MARKERS);
+                    var probe = new FlashbackReplayProbe(p, MARKERS, layers);
                     seen.add(p);
                     verified.add(p);
                     return probe;
