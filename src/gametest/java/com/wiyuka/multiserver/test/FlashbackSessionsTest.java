@@ -19,12 +19,14 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.screen.ScreenTexts;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
@@ -68,12 +70,13 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
                 check(Files.mismatch(source, copy) == -1L, "Legacy .3 ZIP is unchanged after editing visibility in memory");
             }
             playback(ctx, manager, toPlay, false);
+            singleplayerSaveQuit(ctx, manager);
             // Loom resets the game run directory on its next test. Retain only this fixture's proven artifacts.
             Path evidence = Files.createDirectory(root.resolve("verified-replays"));
             for (Path p : verified) Files.copy(p, evidence.resolve(p.getFileName()));
             Files.writeString(root.resolve("PASS.txt"), "PASS: three recording policies, only manual ALL saves prompt, "
                     + "hidden owner isolation, kick autosave, foreground continuation, source packet markers, "
-                    + "explicit skin-layer keyframes, per-owner changes and real player render state in playback.\n"
+                    + "explicit skin-layer keyframes, per-owner changes, playback, and singleplayer save/quit with both replay decisions.\n"
                     + String.join("\n", verified.stream().map(p -> evidence.resolve(p.getFileName()).toString()).sorted().toList()) + "\n");
             MultiServerClient.LOGGER.info("FLASHBACK SESSIONS PASSED: {}", root);
         } catch (Exception ex) {
@@ -317,6 +320,40 @@ public final class FlashbackSessionsTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> check(!(mc.currentScreen instanceof ReplaySaveScreen), "Leaving replay did not prompt to save itself"));
         ctx.setScreen(TitleScreen::new);
         check(files().equals(seen), "Leaving replay did not save a recursive archive");
+    }
+
+    private void singleplayerSaveQuit(ClientGameTestContext ctx, SessionManager manager) throws IOException {
+        ctx.runOnClient(mc -> manager.setRecordingMode(RecordingMode.ALL));
+        var world = ctx.worldBuilder().create();
+        var save = world.getWorldSave();
+        for (boolean keep : List.of(true, false)) {
+            int x = keep ? 2 : 3;
+            world.getServer().runCommand("setblock " + x + " -60 1 minecraft:diamond_block");
+            ctx.waitTicks(20);
+            var server = ctx.computeOnClient(MinecraftClient::getServer);
+            quitLocalWorld(ctx);
+            ctx.waitFor(mc -> mc.currentScreen instanceof ReplaySaveScreen && !server.getThread().isAlive(), 2000);
+            // Let the save finish behind the modal before the user decides.
+            ctx.waitTicks(5);
+            SessionLifecycleTest.press(ctx, Text.translatable(keep ? "multiserver.replay.save" : "multiserver.replay.discard"));
+            ctx.waitFor(mc -> mc.currentScreen instanceof TitleScreen && mc.world == null && manager.sessions().isEmpty(), 200);
+            if (keep) {
+                nextArchive(ctx);
+            } else {
+                ctx.runOnClient(mc -> manager.setRecordingMode(RecordingMode.OFF));
+            }
+            world = save.open();
+            check(world.getServer().computeOnServer(s -> s.getOverworld().getBlockState(new BlockPos(x, -60, 1)).isOf(Blocks.DIAMOND_BLOCK)),
+                    "Singleplayer returned to title and reopened with its block after replay " + (keep ? "save" : "discard"));
+        }
+        quitLocalWorld(ctx);
+        ctx.waitFor(mc -> mc.currentScreen instanceof TitleScreen && manager.sessions().isEmpty(), 2000);
+        check(files().equals(seen), "Discarding the replay did not create a second archive");
+    }
+
+    private static void quitLocalWorld(ClientGameTestContext ctx) {
+        ctx.setScreen(() -> new GameMenuScreen(true));
+        SessionLifecycleTest.press(ctx, ScreenTexts.returnToMenuOrDisconnect(true));
     }
 
     private static int replayInt(MinecraftClient client, String method) {
