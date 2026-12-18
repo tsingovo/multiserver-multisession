@@ -34,6 +34,9 @@ abstract class ConnectScreenMixin implements ConnectionAttempt {
     }
 
     @Override
+    public ClientConnection multiserver$getConnection() { return connection; }
+
+    @Override
     public boolean multiserver$isCancelled() { return connectingCancelled; }
 
     @Override
@@ -48,6 +51,8 @@ abstract class ConnectScreenMixin implements ConnectionAttempt {
             at = @At("HEAD"), cancellable = true)
     private static void multiserver$preserveConnection(Screen parent, MinecraftClient client, ServerAddress address,
             ServerInfo info, boolean quickPlay, CookieStorage cookies, CallbackInfo ci) {
-        if (!MultiServerClient.manager().prepareConnection(info)) ci.cancel();
+        var manager = MultiServerClient.manager();
+        boolean allowed = cookies == null ? manager.prepareConnection(info) : manager.prepareTransfer(info);
+        if (!allowed) ci.cancel();
     }
 }

@@ -81,8 +81,12 @@ tasks.named('processGametestResources') {
     inputs.property 'perfOnly', project.hasProperty('perfOnly')
     inputs.property 'settingsOnly', project.hasProperty('settingsOnly')
     inputs.property 'flashbackOnly', project.hasProperty('flashbackOnly')
+    inputs.property 'transferOnly', project.hasProperty('transferOnly')
     filesMatching('fabric.mod.json') {
         filter { line ->
+            if (project.hasProperty('transferOnly') && line.contains('"fabric-client-gametest"')) {
+                return '  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.ServerTransferTest"] },'
+            }
             if (project.hasProperty('flashbackOnly') && line.contains('"fabric-client-gametest"')) {
                 return '  "entrypoints": { "fabric-client-gametest": ["com.wiyuka.multiserver.test.FlashbackSessionsTest"] },'
             }

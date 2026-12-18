@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.DisconnectedScreen;
+import net.minecraft.client.gui.screen.ProgressScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
@@ -136,6 +137,25 @@ public final class SessionManager {
         return beginSession(server, false);
     }
 
+    /** Vanilla reuses the original ServerInfo but passes a new address and cookies to ConnectScreen. */
+    public boolean prepareTransfer(ServerInfo server) {
+        var source = selected;
+        if (stopping || isBackground() || source == null || source.localServer != null
+                || source.server != server || !source.closed || source.manualDisconnect || source.connection == null
+                || !(source.connection.getPacketListener() instanceof CommonHandlerAccessor handler)
+                || !handler.multiserver$isTransferring()) return false;
+
+        // onServerTransfer already disconnected the old transport. Retire it before the next tick
+        // without selecting a different world, consuming another slot or prompting for a manual exit.
+        int slot = sessions.indexOf(source);
+        animation.cancel();
+        cleanupClosedSession(source);
+        // The vanilla connect method also rejects a second ConnectScreen, even for a transfer.
+        if (client.currentScreen instanceof ConnectScreen) client.setScreen(new ProgressScreen(false));
+        installSession(server, false, source.returnSession, slot);
+        return true;
+    }
+
     // Vanilla has confirmed the save. Merely browsing, cancelling or selecting a
     // locked save never detaches the foreground session.
     public boolean prepareLocalWorld(String name) {
@@ -155,14 +175,18 @@ public final class SessionManager {
         suspendSelected();
         // A world-loading/progress screen belongs to this launch, not to the old session.
         if (local && previous != null) previous.state.screen = null;
+        installSession(server, local, previous, sessions.size());
+        return true;
+    }
+
+    private void installSession(ServerInfo server, boolean local, ServerSession previous, int slot) {
         visible.clearWorld();
         visible.installFreshUi(local ? ReporterEnvironment.ofIntegratedServer() : ReporterEnvironment.ofThirdPartyServer(server.address));
 
         selected = new ServerSession(server, client);
         selected.returnSession = previous;
-        sessions.add(selected);
+        sessions.add(slot, selected);
         notice = Text.empty();
-        return true;
     }
 
     public void bindLocalWorld(ClientConnection connection) {
@@ -234,6 +258,11 @@ public final class SessionManager {
 
         ClientConnection connection = ((CommonHandlerAccessor) listener).multiserver$getConnection();
         if (isRetired(connection)) return;
+
+        // A gateway can send configuration packets before the first ConnectScreen.tick().
+        // Bind only the socket published by the current attempt, never a delayed packet from another slot.
+        if (selected != null && selected.connection == null && client.currentScreen instanceof ConnectionAttempt attempt
+                && attempt.multiserver$getConnection() == connection) bind(connection);
 
         ServerSession session = find(connection);
         if (session == null) {

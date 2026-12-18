@@ -1,5 +1,7 @@
 package com.wiyuka.multiserver.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.wiyuka.multiserver.MultiServerClient;
 import com.wiyuka.multiserver.resource.ResourceCompatibility;
 import net.minecraft.client.network.ClientCommonNetworkHandler;
@@ -73,5 +75,13 @@ abstract class CommonHandlerMixin {
             connection.disconnect(Text.translatable("multiserver.background_transfer"));
             ci.cancel();
         }
+    }
+
+    @WrapOperation(method = "onServerTransfer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/ClientConnection;tryDisableAutoRead()V"))
+    private void multiserver$skipClosedChannel(ClientConnection source, Operation<Void> original) {
+        // In 1.21.11 disconnect() waits for close. Changing AUTO_READ afterwards can enqueue
+        // a Netty read-interest update against an already deregistered channel.
+        if (source.isOpen()) original.call(source);
     }
 }
