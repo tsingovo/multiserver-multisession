@@ -2,6 +2,7 @@ package com.wiyuka.multiserver.test;
 
 import com.wiyuka.multiserver.MultiServerClient;
 import com.wiyuka.multiserver.MultiServerConfig;
+import com.wiyuka.multiserver.compat.OptionalMixinPlugin;
 import com.wiyuka.multiserver.ui.SessionScreen;
 import com.wiyuka.multiserver.ui.SessionSettingsScreen;
 import java.nio.file.Files;
@@ -76,6 +77,7 @@ public final class SettingsRecoveryTest implements FabricClientGameTest {
                     // No personal login, browser or token is needed to test opening and cancelling this screen.
                     client.currentScreen.close();
                 });
+                if (OptionalMixinPlugin.supportsAuthMe()) MicrosoftLoginProbe.run(context);
             }
             check(b.command("list").contains("1 of a max") && a.command("list").contains("1 of a max") && b.loginCount() == logins,
                     "Original servers confirm the player remained logged in (no reconnect)");

@@ -1,13 +1,14 @@
 {
   "required": true,
   "package": "com.wiyuka.multiserver.mixin",
+  "plugin": "com.wiyuka.multiserver.compat.OptionalMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "MinecraftClientAccessor", "GameOptionsAccessor", "CommonHandlerAccessor", "ServerResourcePackLoaderAccessor",
     "ConnectScreenMixin", "CommonHandlerMixin", "PlayHandlerMixin", "PacketEntryMixin",
     "MinecraftClientMixin", "ResourceReloadMixin", "WorldRendererMixin", "GameRendererMixin", "SoundManagerMixin",
     "ParticleManagerMixin", "ChunkLoadProgressMixin", "KeyboardMixin", "MusicTrackerMixin",
-    "ConfigurationHandlerMixin", "LoginHandlerMixin",
+    "ConfigurationHandlerMixin", "LoginHandlerMixin", "MicrosoftAuthScreenMixin",
     "AtlasResourceMixin", "TextureResourceMixin", "FontResourceMixin", "ShaderResourceMixin",
     "FabricModelsAccessor", "SodiumSpriteFinderInvoker"
   ],

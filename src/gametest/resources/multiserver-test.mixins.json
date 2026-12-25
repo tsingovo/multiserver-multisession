@@ -1,7 +1,8 @@
 {
   "required": true,
   "package": "com.wiyuka.multiserver.test.mixin",
+  "plugin": "com.wiyuka.multiserver.compat.OptionalMixinPlugin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ChatHudAccessor", "SessionTimingMixin", "InvalidSessionFixtureMixin", "PackSplashObserverMixin"],
+  "client": ["ChatHudAccessor", "SessionTimingMixin", "InvalidSessionFixtureMixin", "PackSplashObserverMixin", "MicrosoftLoginFixtureMixin"],
   "injectors": { "defaultRequire": 1 }
 }
